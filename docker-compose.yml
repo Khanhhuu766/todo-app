@@ -1,0 +1,48 @@
+services:
+  # 1. Container Database (SQL Server 2022 trên Linux)
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: todo-db
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD}
+    ports:
+      # Dùng cổng 1434 bên ngoài để KHÔNG bị đụng cổng 1433 của SQLEXPRESS trên Windows
+      - "1434:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+
+  # 2. Container Backend (dùng lại Dockerfile của Mức 1)
+  backend:
+    build: .
+    container_name: todo-api-compose
+    ports:
+      - "8000:8000"
+    environment:
+      DB_SERVER: "db,1433"
+      DB_NAME: "TodoAppDB"
+      DB_USER: "sa"
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      - db
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # 3. Container Frontend (Nginx phục vụ file HTML/JS)
+  frontend:
+    image: nginx:alpine
+    container_name: todo-web
+    ports:
+      - "8080:80"
+    volumes:
+      # Gắn trực tiếp file index.html và app.js vào thư mục web của Nginx (chỉ đọc :ro)
+      - ./index.html:/usr/share/nginx/html/index.html:ro
+      - ./app.js:/usr/share/nginx/html/app.js:ro
+
+    depends_on:
+      - backend
+
+volumes:
+  mssql_data:
